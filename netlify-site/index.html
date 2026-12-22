@@ -1,77 +1,568 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 실적 편집</title>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 외부 전송 금지: 브라우저가 모든 외부 요청을 차단한다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>일일 실적 대시보드</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#edf3f6;color:#163552;font:15px/1.6 system-ui}#daily-edit{max-width:940px;margin:4vw auto;background:white;padding:clamp(16px,4vw,44px);border-radius:18px}h2,h3{margin:0}.viz-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}hr{border:0;border-top:1px solid #dae6ea;margin:24px 0}.text-muted{color:#53677b;margin-bottom:20px}input,button,select{font:inherit;border:1px solid #bfd1db;padding:9px;border-radius:7px;background:white;color:inherit}select{margin-left:12px}button{cursor:pointer;background:#116d71;color:white;border:0;padding-inline:18px}button:disabled{opacity:.5}input{width:100%;min-width:72px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:6px;text-align:left;white-space:nowrap}th{font-size:14px}tfoot,thead{background:#eff6f8}tfoot{font-weight:bold}.text-end{text-align:right}.table-responsive{overflow:auto}.text-destructive{color:#a12d24}[data-change]{margin-top:10px}
-</style><body><div id="daily-edit">
-<h2>일일 실적 편집</h2>
-<div class="text-small text-muted">가상 데이터 · 이 브라우저에만 자동 저장 · 원본과 별도 관리</div>
-<div class="viz-controls"><label class="form-label">기준일<select class="form-select"><option value="21">2026-12-21</option><option value="20">2026-12-20</option></select></label></div>
-<div data-tables></div>
-<hr>
-<h3>전일 대비 ±10% 이상 · 12월 21일</h3>
-<div aria-live="polite" class="tabular-nums" data-change></div>
-<div role="alert" class="text-destructive"></div>
-</div>
-<script>
-(()=>{
-const root=document.getElementById('daily-edit'),q=s=>root.querySelector(s),day=q('select'),box=q('[data-tables]')
-const initial={21:[[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',450,18000]]],20:[[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',500,20000]]]}
-const heads=[['라인','품목코드','계획','실적','불량'],['품목코드','출고','매출(천원)']]
-let data=structuredClone(initial)
-function update(){
-const invalid=Object.values(data).flat(2).some(row=>row.some(x=>x===null||String(x).trim()===''))
-q('[role=alert]').textContent=invalid?'빈칸과 숫자 형식을 확인하세요.':''
-root.querySelectorAll('button').forEach(b=>b.disabled=invalid)
-root.querySelectorAll('tfoot td').forEach(c=>{const {t,j}=c.dataset;c.textContent=invalid?'—':data[day.value][t].reduce((a,r)=>a+r[j],0).toLocaleString('ko-KR')})
-const changes=[]
-if(!invalid)for(const [t,j,label] of [[0,3,'생산'],[1,1,'출고'],[1,2,'매출']]){
-const sum=d=>{const m=new Map();for(const r of data[d][t]){const k=r[1-t].trim().toUpperCase();m.set(k,(m.get(k)||0)+r[j])}return m}
-const a=sum(20),b=sum(21)
-for(const k of new Set([...a.keys(),...b.keys()])){
-if(!a.get(k)||!b.has(k)){changes.push(k+' '+label+' 비교 불가');continue}
-const rate=(b.get(k)-a.get(k))*100/Math.abs(a.get(k))
-if(Math.abs(rate)>=10)changes.push(k+' '+label+' '+(rate>0?'+':'')+rate.toFixed(1)+'%')
-}}
-q('[data-change]').textContent=invalid?'—':changes.join(' · ')||'해당 없음'
-}
-function save(){try{localStorage.setItem('daily-v1',JSON.stringify({modelContent:{dailyRows:data},privateContent:{day:day.value}}))}catch{alert('브라우저 저장 실패. CSV로 저장해 주세요.')}}
-function draw(){
-box.replaceChildren()
-data[day.value].forEach((rows,t)=>{
-const part=document.createElement('section'),n=2-t
-part.innerHTML='<hr><div class="viz-row"><h3>'+['MES 생산','SAP 출고·매출'][t]+'</h3><button class="btn">수정본 CSV 저장</button></div><div class="table-responsive"><table class="table table-sm"><thead><tr>'+heads[t].map(h=>'<th class="text-nowrap">'+h+'</th>').join('')+'</tr></thead><tbody></tbody><tfoot><tr><th colspan="'+n+'">합계</th>'+heads[t].slice(n).map((_,i)=>'<td class="text-end" data-t="'+t+'" data-j="'+(i+n)+'"></td>').join('')+'</tr></tfoot></table></div>'
-box.append(part)
-rows.forEach((r,i)=>{
-const tr=part.querySelector('tbody').insertRow()
-r.forEach((x,j)=>{
-const cell=tr.insertCell(),input=document.createElement('input')
-cell.style.minWidth='84px'
-input.type=j<n?'text':'number';input.step='any';input.className='form-control'+(j<n?'':' text-end')
-input.setAttribute('aria-label',(t?'SAP':'MES')+' '+(i+1)+'행 '+heads[t][j])
-input.value=x??''
-input.oninput=()=>{r[j]=j<n?input.value:Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;update()}
-input.onchange=save
-cell.append(input)
-})})
-part.querySelector('button').onclick=()=>{
-const csv=[['일자',...heads[t]],...rows.map(r=>['2026-12-'+day.value,...r])].map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":"")+String(x).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10))
-const a=document.createElement('a')
-a.href=URL.createObjectURL(new Blob([String.fromCharCode(65279),csv],{type:'text/csv;charset=utf-8'}))
-a.download='수정본_'+(t?'sap_sales_':'mes_prod_')+'202612'+day.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
-}
-})
-update()
-}
-function restore(state){
-const d=state?.modelContent?.dailyRows
-if(d&&[20,21].every(k=>Array.isArray(d[k])&&d[k].length===2&&d[k].every((rows,t)=>Array.isArray(rows)&&rows.length===3-t&&rows.every(r=>Array.isArray(r)&&r.length===heads[t].length&&r.every((v,j)=>j<2-t?typeof v==='string':v===null||Number.isFinite(v)))))){
-if(JSON.stringify(data)===JSON.stringify(d)&&day.value===state.privateContent?.day&&box.children.length)return
-data=structuredClone(d);day.value=state.privateContent?.day==='20'?'20':'21'
-}
-draw()
-}
-day.onchange=()=>{draw();save()}
-try{restore(JSON.parse(localStorage.getItem('daily-v1')))}catch{draw()}
+*{box-sizing:border-box}
+body{margin:0;background:#edf3f6;color:#163552;font:15px/1.6 system-ui,"Malgun Gothic",sans-serif}
+#daily-edit{max-width:940px;margin:4vw auto;background:#fff;padding:clamp(16px,4vw,44px);border-radius:18px}
+h2,h3{margin:0}
+h3{font-size:17px}
+.viz-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+hr{border:0;border-top:1px solid #dae6ea;margin:24px 0}
+.text-muted{color:#53677b}
+input,button,select,textarea{font:inherit;border:1px solid #bfd1db;padding:9px;border-radius:7px;background:#fff;color:inherit}
+select{margin-left:12px}
+button{cursor:pointer;background:#116d71;color:#fff;border:0;padding-inline:18px;min-height:42px}
+button.ghost{background:#eff6f8;color:#163552;border:1px solid #bfd1db}
+button.link{background:none;color:#53677b;text-decoration:underline;text-underline-offset:3px;padding-inline:4px}
+button.x{background:none;color:#a12d24;padding:0;width:36px;min-height:36px;font-size:18px;line-height:1}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #116d71;outline-offset:2px}
+input{width:100%;min-width:72px}
+input.bad{border-color:#a12d24;background:#fdf0ee}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:6px;text-align:left;white-space:nowrap}
+th{font-size:14px}
+tfoot,thead{background:#eff6f8}
+tfoot{font-weight:bold}
+.text-end{text-align:right}
+.table-responsive{overflow:auto}
+.text-destructive{color:#a12d24}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.hint{font-size:13px;color:#53677b;margin-top:6px}
+.notice{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:14px}
+.notice.ok{background:#e4f4ee;color:#0f5c3c}
+.notice.err{background:#fdf0ee;color:#a12d24}
+.notice[hidden]{display:none}
+.notice ul{margin:4px 0 0;padding-left:18px}
 
-})()
+/* 요약 지표 카드 */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{border:1px solid #dae6ea;border-radius:12px;padding:12px 14px;min-width:0}
+.kpi .lbl{font-size:13px;color:#53677b;font-weight:600}
+.kpi .val{font-size:26px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpi .sub{font-size:13px;color:#53677b;font-variant-numeric:tabular-nums}
+.kpi .delta{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.delta.good{color:#0f7a52}.delta.bad{color:#a12d24}.delta.flat{color:#53677b}
+.bars{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.bar-row{display:grid;grid-template-columns:72px minmax(0,1fr) 64px;align-items:center;gap:10px;font-size:14px}
+.bar-track{height:12px;border-radius:99px;background:#e3ecf0;overflow:hidden}
+.bar-fill{height:100%;border-radius:99px;background:#116d71}
+.bar-fill.low{background:#c9822b}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+
+/* 3줄 요약 · 대조 */
+.summary{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f5f9fa;border:1px solid #dae6ea;white-space:pre-wrap;font-size:14px}
+.cmp td.ok{color:#0f7a52;font-weight:700}.cmp td.ng{color:#a12d24;font-weight:700}
+textarea{width:100%;min-height:110px;margin-top:10px;font-size:13px}
+textarea[hidden]{display:none}
+.confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+.confirm[hidden]{display:none}
+.confirm .danger{background:#a12d24}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(92vw,520px);background:#163552;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;visibility:hidden;transition:opacity .15s}
+.toast.on{opacity:1;visibility:visible}
+</style>
+</head>
+<body>
+<div id="daily-edit">
+  <h2>일일 실적 대시보드</h2>
+  <div class="text-muted">불러온 자료와 수정 내용은 이 브라우저에만 자동 저장되고 외부로 보내지 않아요. 원본 파일은 바뀌지 않아요.</div>
+
+  <div class="tools">
+    <button type="button" class="ghost" id="loadMes">📂 MES CSV 불러오기</button>
+    <button type="button" class="ghost" id="loadSap">📂 SAP CSV 불러오기</button>
+    <input type="file" id="fileInput" accept=".csv,text/csv" multiple hidden>
+  </div>
+  <p class="hint">MES 첫 줄: 일자,라인,품목코드,계획,실적,불량 · SAP 첫 줄: 일자,품목코드,출고,매출(천원) · UTF-8 또는 CP949(엑셀 기본) CSV. 같은 날짜·같은 종류가 이미 있으면 새 파일 내용으로 바뀌어요.</p>
+  <div class="notice" id="notice" hidden></div>
+
+  <div class="viz-row" style="margin-top:16px">
+    <label>기준일<select id="day"></select></label>
+    <span class="text-muted" id="prevInfo"></span>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+  <div class="bars" id="bars" aria-label="품목별 계획 대비 달성률"></div>
+
+  <div id="tables"></div>
+
+  <hr>
+  <h3 id="changeTitle">전일 대비 ±10% 이상</h3>
+  <div aria-live="polite" class="tabular-nums" id="changes" style="margin-top:8px"></div>
+  <div role="alert" class="text-destructive" id="alert"></div>
+
+  <hr>
+  <div class="viz-row">
+    <h3>팀장 검토용 3줄 요약</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="copyBtn">복사</button>
+      <button type="button" class="ghost" id="mdBtn">.md 저장</button>
+    </div>
+  </div>
+  <div class="summary" id="summary"></div>
+  <textarea id="copyBox" readonly hidden aria-label="복사용 요약"></textarea>
+
+  <h3 style="margin-top:20px">합계 대조 <span class="text-muted" style="font-size:13px;font-weight:400">— 불러온 원본 합계와 현재 화면 합계</span></h3>
+  <div class="table-responsive">
+    <table class="cmp"><thead><tr><th>항목</th><th class="text-end">원본 합계</th><th class="text-end">현재 합계</th><th class="text-end">차이</th><th>일치 여부</th></tr></thead><tbody id="cmpBody"></tbody></table>
+  </div>
+
+  <hr>
+  <button type="button" class="link" id="resetBtn">예시 데이터로 되돌리기</button>
+  <div class="confirm" id="resetConfirm" hidden>
+    <span>불러온 자료와 수정 내용을 모두 지우고 예시(12/20·12/21)로 되돌릴까요?</span>
+    <button type="button" class="danger" id="resetYes">되돌리기</button>
+    <button type="button" class="ghost" id="resetNo">취소</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const STORE = 'daily-v2';
+const HEADS = { mes: ['라인', '품목코드', '계획', '실적', '불량'], sap: ['품목코드', '출고', '매출(천원)'] };
+const TEXT_COLS = { mes: 2, sap: 1 };      // 앞쪽 몇 칸이 글자 칸인지
+const SECTION = { mes: 'MES 생산', sap: 'SAP 출고·매출' };
+const SAMPLE = {
+  '2026-12-21': { mes: [['A라인', 'P-101', 1000, 980, 12], ['B라인', 'P-101', 200, 200, 2], ['B라인', 'P-202', 600, 580, 5]], sap: [['P-101', 950, 47500], ['P-202', 450, 18000]] },
+  '2026-12-20': { mes: [['A라인', 'P-101', 1000, 800, 12], ['B라인', 'P-101', 200, 200, 2], ['B라인', 'P-202', 600, 580, 5]], sap: [['P-101', 950, 47500], ['P-202', 500, 20000]] }
+};
+
+/* ---------- 계산 도우미 ---------- */
+const fmt = (n) => Number(n).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const pct = (n) => (Math.round(n * 10) / 10).toFixed(1) + '%';
+const signed = (n, unit) => (n > 0 ? '+' : '') + (Math.round(n * 10) / 10).toFixed(1) + unit;
+const prevDay = (d) => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd - 1)).toISOString().slice(0, 10); };
+const md = (d) => Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일';
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+function sums(sec, type) {
+  if (!sec) return null;
+  const rows = sec[type] || [];
+  const n = HEADS[type].length - TEXT_COLS[type];
+  const out = Array(n).fill(0);
+  rows.forEach((r) => { for (let j = 0; j < n; j++) out[j] += isNum(r[j + TEXT_COLS[type]]) ? r[j + TEXT_COLS[type]] : 0; });
+  return out;
+}
+function rowProblems(sec) {
+  const probs = [];
+  if (!sec) return probs;
+  for (const type of ['mes', 'sap']) {
+    (sec[type] || []).forEach((r, i) => {
+      const loc = (type === 'mes' ? 'MES ' : 'SAP ') + (i + 1) + '행';
+      r.forEach((v, j) => {
+        if (j < TEXT_COLS[type]) { if (!String(v ?? '').trim()) probs.push(loc + ' ' + HEADS[type][j] + ' 빈칸'); }
+        else if (!isNum(v)) probs.push(loc + ' ' + HEADS[type][j] + ' 숫자 없음');
+        else if (v < 0) probs.push(loc + ' ' + HEADS[type][j] + ' 음수');
+      });
+    });
+  }
+  return probs;
+}
+// 품목별 합계 { code: {plan, actual, defect, ship, sales} }
+function byCode(sec) {
+  const m = new Map();
+  const get = (c) => { const k = String(c ?? '').trim().toUpperCase(); if (!m.has(k)) m.set(k, { plan: 0, actual: 0, defect: 0, ship: null, sales: null, mes: false }); return m.get(k); };
+  (sec?.mes || []).forEach((r) => { const o = get(r[1]); o.mes = true; o.plan += r[2] || 0; o.actual += r[3] || 0; o.defect += r[4] || 0; });
+  (sec?.sap || []).forEach((r) => { const o = get(r[0]); o.ship = (o.ship || 0) + (r[1] || 0); o.sales = (o.sales || 0) + (r[2] || 0); });
+  m.delete('');
+  return m;
+}
+
+/* ---------- 상태 · 저장 ---------- */
+let data, orig, day;
+function origOf(d) {
+  const o = {};
+  for (const [k, sec] of Object.entries(d)) o[k] = { mes: sums(sec, 'mes'), sap: sums(sec, 'sap') };
+  return o;
+}
+function validData(d) {
+  return d && typeof d === 'object' && Object.entries(d).every(([k, sec]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && sec &&
+    ['mes', 'sap'].every((t) => Array.isArray(sec[t]) && sec[t].every((r) => Array.isArray(r) && r.length === HEADS[t].length &&
+      r.every((v, j) => (j < TEXT_COLS[t] ? typeof v === 'string' : v === null || Number.isFinite(v))))));
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE));
+    if (s && validData(s.data) && Object.keys(s.data).length) {
+      data = s.data; orig = s.orig && typeof s.orig === 'object' ? s.orig : origOf(s.data); day = s.day in data ? s.day : latest();
+      return;
+    }
+    // 이전 버전(daily-v1) 수정 내용 이어받기
+    const v1 = JSON.parse(localStorage.getItem('daily-v1'))?.modelContent?.dailyRows;
+    if (v1 && [20, 21].every((k) => Array.isArray(v1[k]) && v1[k].length === 2)) {
+      const d = {};
+      for (const k of [20, 21]) d['2026-12-' + k] = { mes: v1[k][0], sap: v1[k][1] };
+      if (validData(d)) { data = d; orig = origOf(SAMPLE); day = '2026-12-21'; return; }
+    }
+  } catch {}
+  reset();
+}
+function reset() { data = structuredClone(SAMPLE); orig = origOf(SAMPLE); day = latest(); }
+function persist() {
+  try { localStorage.setItem(STORE, JSON.stringify({ data, orig, day })); }
+  catch { toast('브라우저 저장 실패. 수정본 CSV로 저장해 주세요.'); }
+}
+const latest = () => Object.keys(data).sort().at(-1);
+
+/* ---------- 알림 ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2400);
+}
+function notice(kind, title, list) {
+  const n = $('notice');
+  n.className = 'notice ' + kind; n.hidden = false; n.replaceChildren(document.createTextNode(title));
+  if (list && list.length) {
+    const ul = document.createElement('ul');
+    list.slice(0, 6).forEach((x) => { const li = document.createElement('li'); li.textContent = x; ul.append(li); });
+    if (list.length > 6) { const li = document.createElement('li'); li.textContent = '외 ' + (list.length - 6) + '건'; ul.append(li); }
+    n.append(ul);
+  }
+}
+
+/* ---------- 표 그리기 ---------- */
+function drawDays() {
+  const sel = $('day');
+  sel.replaceChildren(...Object.keys(data).sort().reverse().map((d) => { const o = document.createElement('option'); o.value = d; o.textContent = d; return o; }));
+  sel.value = day;
+}
+function drawTables() {
+  const box = $('tables');
+  box.replaceChildren();
+  for (const type of ['mes', 'sap']) {
+    const rows = data[day][type];
+    const n = TEXT_COLS[type];
+    const part = document.createElement('section');
+    part.append(document.createElement('hr'));
+    const head = document.createElement('div'); head.className = 'viz-row';
+    const h = document.createElement('h3'); h.textContent = SECTION[type];
+    const csvBtn = document.createElement('button'); csvBtn.type = 'button'; csvBtn.textContent = '수정본 CSV 저장'; csvBtn.dataset.csv = type;
+    csvBtn.onclick = () => saveCsv(type);
+    head.append(h, csvBtn);
+    const wrap = document.createElement('div'); wrap.className = 'table-responsive';
+    const table = document.createElement('table');
+    const thead = table.createTHead().insertRow();
+    HEADS[type].concat(['']).forEach((t) => { const th = document.createElement('th'); th.textContent = t; thead.append(th); });
+    const tbody = table.createTBody();
+    rows.forEach((r, i) => {
+      const tr = tbody.insertRow();
+      r.forEach((x, j) => {
+        const cell = tr.insertCell(); cell.style.minWidth = '84px';
+        const input = document.createElement('input');
+        input.type = j < n ? 'text' : 'number';
+        if (j >= n) { input.step = 'any'; input.min = '0'; input.className = 'text-end'; input.inputMode = 'decimal'; }
+        input.setAttribute('aria-label', (type === 'mes' ? 'MES ' : 'SAP ') + (i + 1) + '행 ' + HEADS[type][j]);
+        input.value = x ?? '';
+        input.oninput = () => {
+          r[j] = j < n ? input.value : (Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null);
+          update();
+        };
+        input.onchange = persist;
+        cell.append(input);
+      });
+      const del = tr.insertCell();
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '✕';
+      x.setAttribute('aria-label', (type === 'mes' ? 'MES ' : 'SAP ') + (i + 1) + '행 삭제');
+      x.onclick = () => { rows.splice(i, 1); persist(); drawTables(); };
+      del.append(x);
+    });
+    const foot = table.createTFoot().insertRow();
+    const th = document.createElement('th'); th.colSpan = n; th.textContent = '합계'; foot.append(th);
+    HEADS[type].slice(n).forEach((_, k) => { const td = foot.insertCell(); td.className = 'text-end'; td.dataset.sum = type + ':' + k; });
+    foot.insertCell();
+    wrap.append(table);
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'ghost'; add.textContent = '+ 행 추가'; add.style.marginTop = '8px';
+    add.onclick = () => {
+      rows.push(type === 'mes' ? ['', '', null, null, null] : ['', null, null]);
+      persist(); drawTables();
+      const inputs = $('tables').querySelectorAll('section')[type === 'mes' ? 0 : 1].querySelectorAll('tbody tr:last-child input');
+      inputs[0]?.focus();
+    };
+    part.append(head, wrap, add);
+    box.append(part);
+  }
+  update();
+}
+
+/* ---------- 계산 결과 그리기 ---------- */
+function kpiCard(lbl, val, sub, delta, tone) {
+  const d = document.createElement('div'); d.className = 'kpi';
+  const a = document.createElement('div'); a.className = 'lbl'; a.textContent = lbl;
+  const b = document.createElement('div'); b.className = 'val'; b.textContent = val;
+  const c = document.createElement('div'); c.className = 'sub'; c.textContent = sub;
+  const e = document.createElement('div'); e.className = 'delta ' + (tone || 'flat'); e.textContent = delta;
+  d.append(a, b, c, e);
+  return d;
+}
+function metrics(sec) {
+  const m = sums(sec, 'mes'), s = sums(sec, 'sap');
+  return { plan: m[0], actual: m[1], defect: m[2], ship: s[0], sales: s[1],
+    ach: m[0] ? m[1] / m[0] * 100 : null, def: m[1] ? m[2] / m[1] * 100 : null };
+}
+function analyze() {
+  const sec = data[day], prev = prevDay(day), psec = data[prev];
+  const problems = rowProblems(sec);
+  const pProblems = psec ? rowProblems(psec) : [];
+  const warnings = [];
+  // 중복 의심
+  const seen = new Map();
+  sec.mes.forEach((r, i) => { const k = 'MES ' + String(r[0]).trim() + '/' + String(r[1]).trim().toUpperCase(); seen.set(k, (seen.get(k) || 0) + 1); });
+  sec.sap.forEach((r) => { const k = 'SAP ' + String(r[0]).trim().toUpperCase(); seen.set(k, (seen.get(k) || 0) + 1); });
+  for (const [k, c] of seen) if (c > 1 && !/\/$|^SAP $/.test(k)) warnings.push(k + ' 중복 의심(' + c + '행 합산)');
+  const today = byCode(sec);
+  for (const [code, v] of today) {
+    if (v.mes && v.ship === null) warnings.push(code + ' SAP 출고 자료 없음');
+    if (!v.mes) warnings.push(code + ' MES 생산 자료 없음');
+  }
+  const changes = [];
+  let compareNote = '';
+  if (!psec) compareNote = '전일(' + md(prev) + ') 자료가 없어 비교할 수 없어요';
+  else if (pProblems.length) compareNote = '전일(' + md(prev) + ') 자료에 빈칸·숫자 오류가 있어 비교할 수 없어요';
+  else {
+    const before = byCode(psec);
+    for (const [code, v] of today) {
+      const p = before.get(code);
+      for (const [key, label] of [['actual', '생산'], ['ship', '출고'], ['sales', '매출']]) {
+        if ((key === 'actual' && !v.mes) || (key !== 'actual' && v[key] === null)) continue;
+        const a = p ? (key === 'actual' ? (p.mes ? p.actual : null) : p[key]) : null;
+        if (a === null || a === 0) { changes.push(code + ' ' + label + ' 비교 불가'); continue; }
+        const rate = (v[key] - a) * 100 / Math.abs(a);
+        if (Math.abs(rate) >= 10) changes.push(code + ' ' + label + ' ' + signed(rate, '%'));
+      }
+    }
+    for (const code of before.keys()) if (!today.has(code)) warnings.push(code + ' 당일 누락');
+  }
+  return { sec, prev, psec: psec && !pProblems.length ? psec : null, problems, warnings, changes, compareNote };
+}
+function update() {
+  const A = analyze();
+  const invalid = A.problems.length > 0;
+  $('alert').textContent = invalid ? '빈칸과 숫자 형식을 확인하세요 — ' + A.problems.slice(0, 3).join(', ') + (A.problems.length > 3 ? ' 외 ' + (A.problems.length - 3) + '건' : '') : '';
+  document.querySelectorAll('#tables input').forEach((inp) => {
+    const v = inp.type === 'number' ? inp.valueAsNumber : inp.value.trim();
+    inp.classList.toggle('bad', inp.type === 'number' ? !(Number.isFinite(v) && v >= 0) : !v);
+  });
+  document.querySelectorAll('[data-csv],#copyBtn,#mdBtn').forEach((b) => { b.disabled = invalid; });
+  document.querySelectorAll('[data-sum]').forEach((c) => {
+    const [t, k] = c.dataset.sum.split(':');
+    c.textContent = invalid ? '—' : fmt(sums(A.sec, t)[k]);
+  });
+  $('prevInfo').textContent = A.psec ? '전일 ' + A.prev + ' 자료와 비교' : '전일 ' + A.prev + ' 자료 없음';
+
+  // 요약 지표
+  const kp = $('kpis'), bars = $('bars');
+  if (invalid) {
+    kp.replaceChildren(kpiCard('계획 대비 달성률', '—', '빈칸·숫자 확인 필요', '', 'flat'));
+    bars.replaceChildren();
+  } else {
+    const M = metrics(A.sec), P = A.psec ? metrics(A.psec) : null;
+    const dRate = (cur, prev, upGood) => {
+      if (!P || cur === null || prev === null) return ['전일 비교 불가', 'flat'];
+      const d = cur - prev; if (Math.abs(d) < 0.05) return ['전일과 같음', 'flat'];
+      return [(d > 0 ? '▲ ' : '▼ ') + signed(d, '%p'), (d > 0) === upGood ? 'good' : 'bad'];
+    };
+    const dAmt = (cur, prev) => {
+      if (!P || !prev) return ['전일 비교 불가', 'flat'];
+      const r = (cur - prev) * 100 / Math.abs(prev); if (Math.abs(r) < 0.05) return ['전일과 같음', 'flat'];
+      return [(r > 0 ? '▲ ' : '▼ ') + signed(r, '%'), r > 0 ? 'good' : 'bad'];
+    };
+    const a1 = dRate(M.ach, P?.ach ?? null, true), a2 = dRate(M.def, P?.def ?? null, false), a3 = dAmt(M.ship, P?.ship), a4 = dAmt(M.sales, P?.sales);
+    kp.replaceChildren(
+      kpiCard('계획 대비 달성률', M.ach === null ? '—' : pct(M.ach), '생산 ' + fmt(M.actual) + ' / 계획 ' + fmt(M.plan), a1[0], a1[1]),
+      kpiCard('불량률', M.def === null ? '—' : M.def.toFixed(2) + '%', '불량 ' + fmt(M.defect) + ' / 생산 ' + fmt(M.actual), a2[0], a2[1]),
+      kpiCard('출고', fmt(M.ship), 'SAP 출고 합계', a3[0], a3[1]),
+      kpiCard('매출(천원)', fmt(M.sales), 'SAP 매출 합계', a4[0], a4[1])
+    );
+    const codes = [...byCode(A.sec)].filter(([, v]) => v.mes).sort((a, b) => a[0].localeCompare(b[0]));
+    bars.replaceChildren(...codes.map(([code, v]) => {
+      const rate = v.plan ? v.actual / v.plan * 100 : null;
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const name = document.createElement('span'); name.textContent = code;
+      const track = document.createElement('div'); track.className = 'bar-track';
+      const fill = document.createElement('div'); fill.className = 'bar-fill' + (rate !== null && rate < 95 ? ' low' : '');
+      fill.style.width = Math.min(100, rate || 0) + '%';
+      track.append(fill);
+      track.setAttribute('role', 'img');
+      track.setAttribute('aria-label', code + ' 달성률 ' + (rate === null ? '계획 없음' : pct(rate)));
+      const b = document.createElement('b'); b.textContent = rate === null ? '—' : pct(rate);
+      row.append(name, track, b);
+      return row;
+    }));
+  }
+
+  // 전일 대비
+  $('changeTitle').textContent = '전일 대비 ±10% 이상 · ' + md(day) + ' (전일 ' + md(A.prev) + ')';
+  $('changes').textContent = invalid ? '—' : A.compareNote || A.changes.join(' · ') || '해당 없음';
+
+  // 합계 대조
+  const labels = ['계획', '생산', '불량', '출고', '매출(천원)'];
+  const o = orig[day] || {};
+  const origVals = (o.mes || sums(A.sec, 'mes')).concat(o.sap || sums(A.sec, 'sap'));
+  const curVals = sums(A.sec, 'mes').concat(sums(A.sec, 'sap'));
+  const diffs = curVals.map((c, i) => Math.round((origVals[i] - c) * 100) / 100);
+  $('cmpBody').replaceChildren(...labels.map((l, i) => {
+    const tr = document.createElement('tr');
+    [l, fmt(origVals[i]), invalid ? '—' : fmt(curVals[i]), invalid ? '—' : fmt(diffs[i]), invalid ? '확인 필요' : diffs[i] === 0 ? '일치' : '경고'].forEach((v, j) => {
+      const td = document.createElement('td'); td.textContent = v;
+      if (j >= 1 && j <= 3) td.className = 'text-end';
+      if (j === 4) td.className = invalid ? 'ng' : diffs[i] === 0 ? 'ok' : 'ng';
+      tr.append(td);
+    });
+    return tr;
+  }));
+
+  // 3줄 요약
+  const status = invalid ? '빈칸·숫자 오류로 대조 불가'
+    : diffs.every((x) => x === 0) ? '5개 항목 모두 일치'
+    : '경고 ' + diffs.map((x, i) => (x ? labels[i] + ' 차이 ' + fmt(x) + '(화면에서 수정됨)' : '')).filter(Boolean).join(', ');
+  const line2 = invalid ? '—' : A.compareNote ? '비교 불가 (' + A.compareNote + ')' : A.changes.join(', ') || '없음';
+  const errs = A.problems.concat(A.warnings);
+  lastSummary = [day + ' 일일 실적 · ' + status, '전일 대비 ±10% 이상 · ' + line2, '누락·오류 · ' + (errs.join(', ') || '없음')];
+  $('summary').textContent = lastSummary.join('\n');
+  $('copyBox').hidden = true;
+}
+let lastSummary = [];
+
+/* ---------- 내보내기 ---------- */
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF', text], { type }));
+  a.download = name;
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+const csvCell = (x) => '"' + (typeof x === 'string' && /^\s*[=+@\-\t\r]/.test(x) ? "'" : '') + String(x ?? '').replaceAll('"', '""') + '"';
+function saveCsv(type) {
+  const rows = data[day][type];
+  const csv = [['일자', ...HEADS[type]], ...rows.map((r) => [day, ...r])].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  download('수정본_' + (type === 'sap' ? 'sap_sales_' : 'mes_prod_') + day.replaceAll('-', '') + '.csv', csv, 'text/csv;charset=utf-8');
+  toast('수정본 CSV를 저장했어요');
+}
+$('mdBtn').onclick = () => {
+  const labels = ['계획', '생산', '불량', '출고', '매출(천원)'];
+  const rows = [...$('cmpBody').rows].map((tr) => '| ' + [...tr.cells].map((c) => c.textContent).join(' | ') + ' |');
+  const text = lastSummary.join('  \n') + '\n\n## 합계 대조\n\n| 항목 | 원본 합계 | 현재 합계 | 차이 | 일치 여부 |\n|---|---:|---:|---:|---|\n' + rows.join('\n') + '\n';
+  download('요약_' + day.replaceAll('-', '') + '.md', text, 'text/markdown;charset=utf-8');
+  toast('요약 파일을 저장했어요');
+};
+$('copyBtn').onclick = () => {
+  const text = lastSummary.join('\n');
+  const fallback = () => {
+    const box = $('copyBox'); box.hidden = false; box.value = text; box.focus(); box.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    toast(ok ? '요약을 복사했어요' : '아래 글을 길게 눌러 복사해 주세요');
+  };
+  try { navigator.clipboard.writeText(text).then(() => toast('요약을 복사했어요'), fallback); } catch { fallback(); }
+};
+
+/* ---------- CSV 불러오기 ---------- */
+function decode(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, ''); }
+  catch { return new TextDecoder('euc-kr').decode(buf); }
+}
+function parseCsv(text) {
+  return text.replace(/\r/g, '').split('\n').filter((l) => l.trim()).map((line) =>
+    line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((v) => v.trim().replace(/^"(.*)"$/, '$1').replaceAll('""', '"').trim()));
+}
+function normDate(v) {
+  const p = String(v).trim().split(/[-./]/);
+  if (p.length !== 3 || p[0].length !== 4) return null;
+  const d = p[0] + '-' + p[1].padStart(2, '0') + '-' + p[2].padStart(2, '0');
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d) ? d : null;
+}
+// 파일 하나 → { type, byDate: {날짜: rows}, errors }
+function readTable(name, text) {
+  const [h, ...rows] = parseCsv(text);
+  const errors = [];
+  if (!h) return { errors: [name + ': 내용이 없어요'] };
+  const has = (c) => h.filter((x) => x === c).length === 1;
+  const type = has('라인') && has('실적') ? 'mes' : has('출고') ? 'sap' : null;
+  if (!type) return { errors: [name + ': 첫 줄이 MES(일자,라인,품목코드,계획,실적,불량) 또는 SAP(일자,품목코드,출고,매출(천원)) 형식이 아니에요'] };
+  const cols = ['일자', ...HEADS[type]];
+  const missing = cols.filter((c) => !has(c));
+  if (missing.length) return { errors: [name + ': ' + missing.join(', ') + ' 열이 없어요'] };
+  const idx = cols.map((c) => h.indexOf(c));
+  const byDate = {};
+  if (!rows.length) errors.push(name + ': 데이터 행이 없어요');
+  rows.forEach((r, i) => {
+    const loc = name + ' ' + (i + 2) + '행';
+    const vals = idx.map((j) => r[j] ?? '');
+    const d = normDate(vals[0]);
+    if (!d) { errors.push(loc + ' 일자 오류'); return; }
+    const out = [];
+    for (let j = 1; j < vals.length; j++) {
+      const v = vals[j];
+      if (j - 1 < TEXT_COLS[type]) {
+        if (!v) { errors.push(loc + ' ' + cols[j] + ' 빈칸'); return; }
+        out.push(j - 1 === TEXT_COLS[type] - 1 || type === 'sap' ? v.toUpperCase() : v);
+      } else {
+        if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(v)) { errors.push(loc + ' ' + cols[j] + ' 숫자 오류'); return; }
+        const n = Number(v.replaceAll(',', ''));
+        if (n < 0) { errors.push(loc + ' ' + cols[j] + ' 음수'); return; }
+        out.push(n);
+      }
+    }
+    (byDate[d] ||= []).push(out);
+  });
+  return { type, byDate, errors };
+}
+let expectType = null;
+$('loadMes').onclick = () => { expectType = 'mes'; $('fileInput').value = ''; $('fileInput').click(); };
+$('loadSap').onclick = () => { expectType = 'sap'; $('fileInput').value = ''; $('fileInput').click(); };
+$('fileInput').onchange = async () => {
+  const files = [...$('fileInput').files];
+  if (!files.length) return;
+  const results = [];
+  for (const f of files) {
+    if (f.size > 5 * 1024 * 1024) { results.push({ errors: [f.name + ': 5MB보다 커서 불러오지 않았어요'] }); continue; }
+    if (!/\.csv$/i.test(f.name)) { results.push({ errors: [f.name + ': CSV 파일만 불러올 수 있어요 (엑셀은 "CSV로 저장" 후 불러오기)'] }); continue; }
+    const r = readTable(f.name, decode(await f.arrayBuffer()));
+    if (!r.errors.length && expectType && r.type !== expectType) r.errors.push(f.name + ': ' + (r.type === 'mes' ? 'MES' : 'SAP') + ' 파일이에요. ' + (r.type === 'mes' ? 'MES' : 'SAP') + ' 불러오기 버튼을 써 주세요');
+    results.push(r);
+  }
+  const errors = results.flatMap((r) => r.errors);
+  if (errors.length) { notice('err', '불러오지 않았어요. 파일을 확인해 주세요.', errors); return; }
+  const done = [];
+  for (const r of results) {
+    for (const [d, rows] of Object.entries(r.byDate)) {
+      const replaced = !!data[d] && data[d][r.type].length > 0;
+      data[d] ||= { mes: [], sap: [] };
+      orig[d] ||= { mes: [0, 0, 0], sap: [0, 0] };
+      data[d][r.type] = rows;
+      orig[d][r.type] = sums(data[d], r.type);
+      done.push(d + ' ' + (r.type === 'mes' ? 'MES' : 'SAP') + ' ' + rows.length + '행' + (replaced ? ' (기존 내용 교체)' : ''));
+      day = d;
+    }
+  }
+  day = Object.keys(results.at(-1).byDate).sort().at(-1) || day;
+  persist(); drawDays(); drawTables();
+  notice('ok', '불러왔어요.', done);
+};
+
+/* ---------- 기타 동작 ---------- */
+$('day').onchange = () => { day = $('day').value; persist(); drawTables(); };
+$('resetBtn').onclick = () => { $('resetConfirm').hidden = false; $('resetBtn').hidden = true; };
+$('resetNo').onclick = () => { $('resetConfirm').hidden = true; $('resetBtn').hidden = false; };
+$('resetYes').onclick = () => {
+  reset(); persist(); drawDays(); drawTables();
+  $('resetConfirm').hidden = true; $('resetBtn').hidden = false; $('notice').hidden = true;
+  toast('예시 데이터로 되돌렸어요');
+};
+
+load();
+drawDays();
+drawTables();
+})();
 </script>
-</body></html>
+</body>
+</html>
