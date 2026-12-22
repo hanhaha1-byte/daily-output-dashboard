@@ -1,77 +1,423 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 실적 편집</title>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>일일 실적 대시보드</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#edf3f6;color:#163552;font:15px/1.6 system-ui}#daily-edit{max-width:940px;margin:4vw auto;background:white;padding:clamp(16px,4vw,44px);border-radius:18px}h2,h3{margin:0}.viz-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}hr{border:0;border-top:1px solid #dae6ea;margin:24px 0}.text-muted{color:#53677b;margin-bottom:20px}input,button,select{font:inherit;border:1px solid #bfd1db;padding:9px;border-radius:7px;background:white;color:inherit}select{margin-left:12px}button{cursor:pointer;background:#116d71;color:white;border:0;padding-inline:18px}button:disabled{opacity:.5}input{width:100%;min-width:72px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:6px;text-align:left;white-space:nowrap}th{font-size:14px}tfoot,thead{background:#eff6f8}tfoot{font-weight:bold}.text-end{text-align:right}.table-responsive{overflow:auto}.text-destructive{color:#a12d24}[data-change]{margin-top:10px}
-</style><body><div id="daily-edit">
-<h2>일일 실적 편집</h2>
-<div class="text-small text-muted">가상 데이터 · 이 브라우저에만 자동 저장 · 원본과 별도 관리</div>
-<div class="viz-controls"><label class="form-label">기준일<select class="form-select"><option value="21">2026-12-21</option><option value="20">2026-12-20</option></select></label></div>
-<div data-tables></div>
-<hr>
-<h3>전일 대비 ±10% 이상 · 12월 21일</h3>
-<div aria-live="polite" class="tabular-nums" data-change></div>
-<div role="alert" class="text-destructive"></div>
-</div>
-<script>
-(()=>{
-const root=document.getElementById('daily-edit'),q=s=>root.querySelector(s),day=q('select'),box=q('[data-tables]')
-const initial={21:[[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',450,18000]]],20:[[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',500,20000]]]}
-const heads=[['라인','품목코드','계획','실적','불량'],['품목코드','출고','매출(천원)']]
-let data=structuredClone(initial)
-function update(){
-const invalid=Object.values(data).flat(2).some(row=>row.some(x=>x===null||String(x).trim()===''))
-q('[role=alert]').textContent=invalid?'빈칸과 숫자 형식을 확인하세요.':''
-root.querySelectorAll('button').forEach(b=>b.disabled=invalid)
-root.querySelectorAll('tfoot td').forEach(c=>{const {t,j}=c.dataset;c.textContent=invalid?'—':data[day.value][t].reduce((a,r)=>a+r[j],0).toLocaleString('ko-KR')})
-const changes=[]
-if(!invalid)for(const [t,j,label] of [[0,3,'생산'],[1,1,'출고'],[1,2,'매출']]){
-const sum=d=>{const m=new Map();for(const r of data[d][t]){const k=r[1-t].trim().toUpperCase();m.set(k,(m.get(k)||0)+r[j])}return m}
-const a=sum(20),b=sum(21)
-for(const k of new Set([...a.keys(),...b.keys()])){
-if(!a.get(k)||!b.has(k)){changes.push(k+' '+label+' 비교 불가');continue}
-const rate=(b.get(k)-a.get(k))*100/Math.abs(a.get(k))
-if(Math.abs(rate)>=10)changes.push(k+' '+label+' '+(rate>0?'+':'')+rate.toFixed(1)+'%')
+:root{
+  --plane:#f4f6f9;--surface:#fff;--soft:#f0f4fa;--ink:#141b2b;--muted:#5d687c;--line:#e2e7ef;
+  --accent:#2370cd;--accent-strong:#1757ac;--track:#dce9fa;--good:#006c10;--bad:#b82a2e;--bad-soft:#fdeeee;--note:#eaf2fd;
+  --head:#101a30;--shadow:0 1px 2px #101a300a,0 8px 24px #101a300d
+}
+@media(prefers-color-scheme:dark){:root{
+  --plane:#0d1119;--surface:#161c28;--soft:#1e2635;--ink:#edf0f6;--muted:#9ca7ba;--line:#2a3345;
+  --accent:#338ced;--accent-strong:#84b9f3;--track:#21385a;--good:#53c556;--bad:#ff8b8c;--bad-soft:#3a1f24;--note:#192a44;
+  --head:#0a0e17;--shadow:none
 }}
-q('[data-change]').textContent=invalid?'—':changes.join(' · ')||'해당 없음'
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+h1,h2,p,ul{margin:0}
+h1{font-size:21px;letter-spacing:-.02em}
+h2{font-size:16px;letter-spacing:-.01em}
+header{background:var(--head);color:#fff;padding:22px 0 78px}
+.wrap{width:min(1080px,calc(100% - 32px));margin:auto}
+.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header p{color:#aebbd2;font-size:13px;margin-top:3px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 14px;font-weight:600;font-size:14px}
+button:hover{background:var(--soft)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:#2370cd;border-color:#2370cd;color:#fff}
+button.primary:hover{background:#1b64be}
+header button:not(.primary){background:#ffffff14;border-color:#ffffff2e;color:#fff}
+header button:not(.primary):hover{background:#ffffff26}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{margin-top:-54px!important;padding-bottom:48px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);min-width:0}
+.pick{display:flex;align-items:center;gap:10px;font-weight:600}
+select{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 12px}
+.badge{background:var(--note);color:var(--accent-strong);border-radius:99px;padding:3px 11px;font-size:13px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.kpi{padding:16px 18px}
+.kpi span{color:var(--muted);font-size:13px;font-weight:600}
+.kpi strong{display:block;font-size:25px;line-height:1.3;letter-spacing:-.02em;margin:3px 0;overflow-wrap:anywhere}
+.kpi strong small{font-size:14px;font-weight:600;margin-left:3px;color:var(--muted)}
+.kpi em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.good{color:var(--good)!important}.bad{color:var(--bad)!important}
+.two{display:grid;grid-template-columns:3fr 2fr;gap:16px}
+.muted{color:var(--muted);font-size:13px}
+.meter{margin-top:14px}
+.meter .row{font-size:14px;gap:4px 12px}
+.meter b{font-weight:600}
+.track{height:8px;border-radius:4px;background:var(--track);margin-top:6px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.changes{list-style:none;padding:0;margin-top:10px}
+.changes li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.changes li:first-child{border-top:0}
+.changes b{white-space:nowrap}
+.scroll{overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:5px 6px;text-align:left;white-space:nowrap}
+thead th{color:var(--muted);font-size:13px;border-bottom:1px solid var(--line);padding-bottom:8px}
+tbody tr:first-child td{padding-top:10px}
+tfoot th,tfoot td{border-top:1px solid var(--line);font-weight:700;padding:11px 6px 4px}
+.num{text-align:right}
+tfoot .num{padding-right:17px}thead .num{padding-right:17px}
+td input{width:100%;min-width:88px;border:1px solid transparent;background:var(--soft);border-radius:7px;padding:7px 10px}
+td input:hover{border-color:var(--line)}
+td input:focus{background:var(--surface);border-color:var(--accent);outline:0}
+td input.wrong{border-color:var(--bad);background:var(--bad-soft)}
+td input[type=number]{appearance:textfield;-moz-appearance:textfield}
+td input::-webkit-inner-spin-button{display:none}
+.alert{background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:11px 14px;font-weight:600;font-size:14px}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;background:var(--surface);color:var(--ink);width:min(520px,calc(100vw - 28px));box-shadow:0 24px 70px #0006}
+dialog::backdrop{background:#0a0e17a6}
+dialog>*{padding:18px 22px}
+dialog ul{padding-left:18px;font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+dialog .tools{justify-content:flex-end;border-top:1px solid var(--line)}
+.drop{outline:3px dashed var(--accent);outline-offset:-10px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:first-child{grid-column:1/-1}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div><h1>일일 실적 대시보드</h1><p>파일은 이 브라우저 안에서만 처리하고 저장합니다 · 원본 파일은 바뀌지 않습니다</p></div>
+  <div class="tools">
+    <button id="clear" type="button">저장 자료 지우기</button>
+    <button id="import" class="primary" type="button">SAP·MES 파일 불러오기</button>
+    <input id="files" type="file" accept=".csv,.xlsx" multiple hidden aria-label="SAP·MES 파일">
+  </div>
+</div></header>
+<main class="wrap">
+  <section class="card bar"><label class="pick">기준일 <select id="day"></select></label><span class="badge" id="badge"></span></section>
+  <p class="alert" id="alert" role="alert" hidden></p>
+  <section class="kpis" id="kpis" aria-label="주요 지표"></section>
+  <div class="two">
+    <section class="card"><h2>품목별 계획 달성률</h2><p class="muted">MES 실적 ÷ 계획</p><div id="meters"></div></section>
+    <section class="card"><h2>전일 대비 ±10% 이상</h2><p class="muted" id="prev"></p><ul class="changes" id="changes" aria-live="polite"></ul></section>
+  </div>
+  <div id="tables" style="display:contents"></div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<script>
+'use strict'
+const KEY='daily-v2',OLD_KEY='daily-v1',MAX_FILE=10_000_000
+const KINDS={
+  mes:{title:'MES 생산',file:'mes_prod_',text:['라인','품목코드'],nums:['계획','실적','불량'],code:1},
+  sap:{title:'SAP 출고·매출',file:'sap_sales_',text:['품목코드'],nums:['출고','매출(천원)'],code:0}
 }
-function save(){try{localStorage.setItem('daily-v1',JSON.stringify({modelContent:{dailyRows:data},privateContent:{day:day.value}}))}catch{alert('브라우저 저장 실패. CSV로 저장해 주세요.')}}
-function draw(){
-box.replaceChildren()
-data[day.value].forEach((rows,t)=>{
-const part=document.createElement('section'),n=2-t
-part.innerHTML='<hr><div class="viz-row"><h3>'+['MES 생산','SAP 출고·매출'][t]+'</h3><button class="btn">수정본 CSV 저장</button></div><div class="table-responsive"><table class="table table-sm"><thead><tr>'+heads[t].map(h=>'<th class="text-nowrap">'+h+'</th>').join('')+'</tr></thead><tbody></tbody><tfoot><tr><th colspan="'+n+'">합계</th>'+heads[t].slice(n).map((_,i)=>'<td class="text-end" data-t="'+t+'" data-j="'+(i+n)+'"></td>').join('')+'</tr></tfoot></table></div>'
-box.append(part)
-rows.forEach((r,i)=>{
-const tr=part.querySelector('tbody').insertRow()
-r.forEach((x,j)=>{
-const cell=tr.insertCell(),input=document.createElement('input')
-cell.style.minWidth='84px'
-input.type=j<n?'text':'number';input.step='any';input.className='form-control'+(j<n?'':' text-end')
-input.setAttribute('aria-label',(t?'SAP':'MES')+' '+(i+1)+'행 '+heads[t][j])
-input.value=x??''
-input.oninput=()=>{r[j]=j<n?input.value:Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;update()}
-input.onchange=save
-cell.append(input)
-})})
-part.querySelector('button').onclick=()=>{
-const csv=[['일자',...heads[t]],...rows.map(r=>['2026-12-'+day.value,...r])].map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":"")+String(x).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10))
-const a=document.createElement('a')
-a.href=URL.createObjectURL(new Blob([String.fromCharCode(65279),csv],{type:'text/csv;charset=utf-8'}))
-a.download='수정본_'+(t?'sap_sales_':'mes_prod_')+'202612'+day.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
-}
-})
-update()
-}
-function restore(state){
-const d=state?.modelContent?.dailyRows
-if(d&&[20,21].every(k=>Array.isArray(d[k])&&d[k].length===2&&d[k].every((rows,t)=>Array.isArray(rows)&&rows.length===3-t&&rows.every(r=>Array.isArray(r)&&r.length===heads[t].length&&r.every((v,j)=>j<2-t?typeof v==='string':v===null||Number.isFinite(v)))))){
-if(JSON.stringify(data)===JSON.stringify(d)&&day.value===state.privateContent?.day&&box.children.length)return
-data=structuredClone(d);day.value=state.privateContent?.day==='20'?'20':'21'
-}
-draw()
-}
-day.onchange=()=>{draw();save()}
-try{restore(JSON.parse(localStorage.getItem('daily-v1')))}catch{draw()}
+const heads=k=>[...KINDS[k].text,...KINDS[k].nums]
+const $=id=>document.getElementById(id)
+const fmt=n=>n.toLocaleString('ko-KR',{maximumFractionDigits:2})
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const example=()=>({sample:true,day:'2026-12-21',days:{
+  '2026-12-20':{mes:[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],sap:[['P-101',950,47500],['P-202',500,20000]]},
+  '2026-12-21':{mes:[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],sap:[['P-101',950,47500],['P-202',450,18000]]}
+}})
 
-})()
+/* ---------- 파일 읽기 ---------- */
+function decodeText(buffer){
+  for(const type of ['utf-8','euc-kr'])try{return new TextDecoder(type,{fatal:true}).decode(buffer)}catch{}
+  throw Error('글자 형식을 읽을 수 없습니다. 엑셀에서 ‘CSV UTF-8’로 저장해 주세요.')
+}
+function parseCsv(text){
+  const rows=[];let row=[],cell='',quoted=false
+  const end=()=>{row.push(cell);rows.push(row);row=[];cell=''}
+  for(let i=0;i<text.length;i++){
+    const c=text[i]
+    if(quoted){if(c!=='"')cell+=c;else if(text[i+1]==='"'){cell+='"';i++}else quoted=false}
+    else if(c==='"'&&cell==='')quoted=true
+    else if(c===','){row.push(cell);cell=''}
+    else if(c==='\n')end()
+    else if(c!=='\r')cell+=c
+  }
+  if(quoted)throw Error('CSV의 따옴표가 닫히지 않았습니다.')
+  if(cell||row.length)end()
+  return rows
+}
+/* .xlsx는 XML을 묶은 ZIP입니다. 브라우저 기능만으로 첫 시트의 값을 읽습니다. */
+async function readXlsx(buffer){
+  const bad=()=>Error('엑셀 파일을 읽을 수 없습니다. 암호가 걸렸거나 손상된 파일인지 확인해 주세요.')
+  const view=new DataView(buffer),bytes=new Uint8Array(buffer),entries=new Map()
+  let end=buffer.byteLength-22
+  while(end>=0&&view.getUint32(end,true)!==0x06054b50)end--
+  if(end<0)throw bad()
+  let at=view.getUint32(end+16,true),total=0
+  try{
+    for(let n=view.getUint16(end+10,true);n--;){
+      if(view.getUint32(at,true)!==0x02014b50)throw bad()
+      const nameLength=view.getUint16(at+28,true)
+      total+=view.getUint32(at+24,true)
+      entries.set(new TextDecoder().decode(bytes.subarray(at+46,at+46+nameLength)),{method:view.getUint16(at+10,true),size:view.getUint32(at+20,true),start:view.getUint32(at+42,true)})
+      at+=46+nameLength+view.getUint16(at+30,true)+view.getUint16(at+32,true)
+    }
+  }catch{throw bad()}
+  if(total>150_000_000)throw Error('엑셀 파일의 내용이 너무 큽니다.')
+  const xml=async name=>{
+    const e=entries.get(name)
+    if(!e)return null
+    try{
+      const from=e.start+30+view.getUint16(e.start+26,true)+view.getUint16(e.start+28,true),part=new Blob([bytes.subarray(from,from+e.size)])
+      if(e.method!==0&&e.method!==8)throw bad()
+      const text=await new Response(e.method?part.stream().pipeThrough(new DecompressionStream('deflate-raw')):part).text()
+      return new DOMParser().parseFromString(text,'application/xml')
+    }catch{throw bad()}
+  }
+  const all=(node,name)=>[...node.getElementsByTagNameNS('*',name)]
+  const book=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels')
+  const sheet=book&&all(book,'sheet')[0]
+  if(!sheet||!rels)throw bad()
+  const id=[...sheet.attributes].find(a=>a.localName==='id'&&a.prefix)?.value
+  const target=all(rels,'Relationship').find(r=>r.getAttribute('Id')===id)?.getAttribute('Target')
+  const page=target&&await xml(target.startsWith('/')?target.slice(1):'xl/'+target)
+  if(!page)throw bad()
+  const words=node=>all(node,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('')
+  const strings=await xml('xl/sharedStrings.xml'),shared=strings?all(strings,'si').map(words):[]
+  const shift=/^(1|true)$/.test(all(book,'workbookPr')[0]?.getAttribute('date1904')??'')?1462:0
+  const rows=[]
+  all(page,'row').forEach((r,i)=>{
+    const row=[]
+    all(r,'c').forEach((c,j)=>{
+      const letters=c.getAttribute('r')?.match(/^[A-Z]+/)?.[0]
+      const col=letters?[...letters].reduce((n,x)=>n*26+x.charCodeAt(0)-64,0)-1:j
+      const type=c.getAttribute('t'),raw=all(c,'v')[0]?.textContent??''
+      row[col]=type==='s'?shared[+raw]??'':type==='inlineStr'?words(c):type==='str'||type==='e'||type==='b'?raw:raw===''?'':Number(raw)
+    })
+    rows[(Number(r.getAttribute('r'))||i+1)-1]=Array.from(row,v=>v??'')
+  })
+  return{rows:Array.from(rows,r=>r??[]),shift}
+}
+function toDay(value,shift=0){
+  let y,m,d
+  if(typeof value==='number'&&value<100000){
+    const t=new Date(Math.floor(value+shift-25569)*864e5)
+    return Number.isNaN(+t)?null:t.toISOString().slice(0,10)
+  }
+  const match=String(value).trim().match(/^(\d{4})(\d{2})(\d{2})$/)??String(value).trim().match(/^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:[ T]00?:00(?::00)?)?$/)
+  if(!match)return null
+  ;[,y,m,d]=match
+  const day=`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`,t=new Date(day+'T00:00:00Z')
+  return Number.isNaN(+t)||t.toISOString().slice(0,10)!==day?null:day
+}
+/* 규칙은 report.mjs와 같습니다: 빈 값·형식 오류는 중단, 중복 의심 행은 합산하고 알림 */
+function readRows(rows,shift=0){
+  const headAt=rows.findIndex(r=>r.some(v=>String(v).trim()))
+  if(headAt<0)throw Error('내용이 없습니다.')
+  const head=rows[headAt].map(v=>String(v).replace(/^\ufeff/,'').trim())
+  const kind=Object.keys(KINDS).find(k=>['일자',...heads(k)].every(h=>head.includes(h)))
+  if(!kind)throw Error(`첫 행의 열 이름을 확인해 주세요. MES는 ‘일자, ${heads('mes').join(', ')}’, SAP는 ‘일자, ${heads('sap').join(', ')}’가 필요합니다.`)
+  const cols=['일자',...heads(kind)]
+  for(const c of cols)if(head.indexOf(c)!==head.lastIndexOf(c))throw Error(`‘${c}’ 열이 두 번 있습니다.`)
+  const at=cols.map(c=>head.indexOf(c)),spec=KINDS[kind],days={},errors=[],warnings=[],seen=new Set()
+  rows.slice(headAt+1).forEach((r,i)=>{
+    if(!r.some(v=>String(v).trim()))return
+    const line=headAt+i+2,[rawDay,...cells]=at.map(j=>r[j]??'')
+    const empty=cols.filter((_,j)=>!String(r[at[j]]??'').trim())
+    if(empty.length)return errors.push(`${line}행: ${empty.join(', ')} 값이 비어 있습니다.`)
+    const day=toDay(rawDay,shift)
+    if(!day)return errors.push(`${line}행: 일자 ‘${rawDay}’를 읽을 수 없습니다.`)
+    const row=cells.map((v,j)=>{
+      const s=String(v).trim()
+      if(j<spec.text.length)return j===spec.code?s.replace(/^'(?=[=+@-])/,'').toUpperCase():s.replace(/^'(?=[=+@-])/,'')
+      if(typeof v==='number'&&Number.isFinite(v))return v
+      return/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s)?Number(s.replaceAll(',','')):null
+    })
+    const wrong=row.findIndex(v=>v===null)
+    if(wrong>=0)return errors.push(`${line}행: ${heads(kind)[wrong]} ‘${cells[wrong]}’은(는) 숫자가 아닙니다.`)
+    const mark=JSON.stringify([day,row])
+    if(seen.has(mark))warnings.push(`${line}행: 앞 행과 똑같습니다. 중복인지 확인해 주세요. (합계에 포함)`)
+    seen.add(mark)
+    ;(days[day]??=[]).push(row)
+  })
+  if(!errors.length&&!Object.keys(days).length)errors.push('열 이름만 있고 자료가 없습니다.')
+  return{kind,days,errors,warnings}
+}
+async function readFile(file){
+  if(file.size>MAX_FILE)throw Error('10MB 이하의 파일만 불러올 수 있습니다.')
+  if(/\.xlsx$/i.test(file.name)){const{rows,shift}=await readXlsx(await file.arrayBuffer());return readRows(rows,shift)}
+  if(/\.csv$/i.test(file.name))return readRows(parseCsv(decodeText(await file.arrayBuffer())))
+  throw Error('.csv 또는 .xlsx 파일만 불러올 수 있습니다.')
+}
+
+/* ---------- 저장 ---------- */
+function validState(s){
+  return!!s&&typeof s==='object'&&!!s.days&&typeof s.days==='object'&&Object.keys(s.days).length>0&&Object.entries(s.days).every(([d,v])=>toDay(d)===d&&v&&Object.keys(KINDS).every(k=>v[k]==null||Array.isArray(v[k])&&v[k].every(r=>Array.isArray(r)&&r.length===heads(k).length&&r.every((x,j)=>j<KINDS[k].text.length?typeof x==='string':x===null||Number.isFinite(x)))))
+}
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(validState(s))return s}catch{}
+  try{ // 이전 화면에서 고친 값이 있으면 이어받습니다.
+    const rows=JSON.parse(localStorage.getItem(OLD_KEY))?.modelContent?.dailyRows
+    const s=example()
+    if(rows){
+      const old={days:Object.fromEntries([20,21].map(d=>['2026-12-'+d,{mes:rows[d][0],sap:rows[d][1]}]))}
+      if(validState(old)&&JSON.stringify(old.days)!==JSON.stringify(s.days))return{sample:false,day:s.day,days:old.days}
+    }
+  }catch{}
+  return example()
+}
+function save(next=state){
+  try{localStorage.setItem(KEY,JSON.stringify(next));return true}catch{return false}
+}
+let state=load()
+
+/* ---------- 계산 ---------- */
+const sum=(rows,j)=>rows.reduce((a,r)=>a+r[j],0)
+const prevDay=d=>new Date(Date.parse(d+'T00:00:00Z')-864e5).toISOString().slice(0,10)
+const isBad=rows=>!!rows&&rows.some(r=>r.some(v=>v===null||String(v).trim()===''))
+function totals(day){
+  const d=state.days[day],m=d?.mes,s=d?.sap
+  if(isBad(m)||isBad(s))return{}
+  const t={}
+  if(m){const plan=sum(m,2);t.made=sum(m,3);if(plan)t.rate=t.made/plan*100;if(t.made)t.defect=sum(m,4)/t.made*100}
+  if(s){t.out=sum(s,1);t.sales=sum(s,2)}
+  return t
+}
+function byItem(day,kind,j){
+  const rows=state.days[day]?.[kind],map=new Map()
+  if(!rows||isBad(rows))return null
+  for(const r of rows){const k=r[KINDS[kind].code].trim().toUpperCase();map.set(k,(map.get(k)||0)+r[j])}
+  return map
+}
+function findChanges(day){
+  const out=[]
+  for(const[kind,j,label]of[['mes',3,'생산'],['sap',1,'출고'],['sap',2,'매출']]){
+    const now=byItem(day,kind,j),old=byItem(prevDay(day),kind,j)
+    if(!now||!old)continue
+    for(const k of new Set([...old.keys(),...now.keys()])){
+      if(!old.get(k)||!now.has(k)){out.push([`${k} ${label}`,'비교 불가']);continue}
+      const rate=(now.get(k)-old.get(k))*100/Math.abs(old.get(k))
+      if(Math.abs(rate)>=10)out.push([`${k} ${label}`,`${rate>0?'▲ +':'▼ '}${rate.toFixed(1)}%`])
+    }
+  }
+  return out
+}
+
+/* ---------- 화면 ---------- */
+function refresh(){
+  const day=state.day,prev=prevDay(day),now=totals(day),old=totals(prev),d=state.days[day],bad=isBad(d.mes)||isBad(d.sap)
+  $('alert').hidden=!bad
+  $('alert').textContent=bad?'빈칸이나 숫자가 아닌 값이 있습니다. 붉은 칸을 고치면 다시 계산합니다.':''
+  $('kpis').replaceChildren(...[['생산 실적','made','',1],['계획 달성률','rate','%',1],['불량률','defect','%',-1],['출고','out','',0],['매출','sales','천원',1]].map(([label,key,unit,better])=>{
+    const v=now[key],p=old[key],value=el('strong',{},v==null?'—':unit==='%'?v.toFixed(key==='defect'?2:1):fmt(v))
+    if(v!=null&&unit)value.append(el('small',{},unit))
+    let text='전일 자료 없음',tone=''
+    if(v==null)text=bad?'값 확인 필요':'자료 없음'
+    else if(p!=null&&(unit==='%'||p!==0)){
+      const diff=unit==='%'?v-p:(v-p)*100/Math.abs(p),size=Math.abs(diff).toFixed(unit==='%'&&key==='defect'?2:1)
+      const flat=Number(size)===0
+      text=flat?'전일과 같음':`${diff>0?'▲':'▼'} ${size}${unit==='%'?'%p':'%'} 전일 대비`
+      if(!flat&&better)tone=diff*better>0?'good':'bad'
+    }
+    return el('div',{className:'card kpi'},el('span',{},label),value,el('em',{className:tone},text))
+  }))
+  const plan=byItem(day,'mes',2),made=byItem(day,'mes',3)
+  $('meters').replaceChildren(...(plan?[...plan].map(([code,p])=>{
+    const m=made.get(code),rate=p>0?m/p*100:null,fill=el('i')
+    fill.style.width=Math.max(0,Math.min(100,rate??0))+'%'
+    return el('div',{className:'meter'},el('div',{className:'row'},el('b',{},code),el('span',{className:'muted'},`${fmt(m)} / ${fmt(p)} · ${rate===null?'계획 없음':rate.toFixed(1)+'%'}`)),el('div',{className:'track',ariaHidden:'true'},fill))
+  }):[el('p',{className:'muted meter'},bad?'값을 고치면 표시됩니다.':'MES 자료를 불러오면 표시됩니다.')]))
+  const changes=bad?[]:findChanges(day),before=state.days[prev]
+  const missing=Object.keys(KINDS).filter(k=>d[k]&&!before?.[k]).map(k=>KINDS[k].title)
+  $('prev').textContent=`${prev} 대비${missing.length?` · 전일 ${missing.join(', ')} 자료 없음`:''}`
+  $('changes').replaceChildren(...(changes.length?changes.map(([a,b])=>el('li',{},el('span',{},a),el('b',{},b))):[el('li',{className:'muted'},bad?'값을 고치면 표시됩니다.':missing.length?'비교할 수 있는 자료 중에는 없습니다.':'해당 없음')]))
+  document.querySelectorAll('[data-total]').forEach(c=>{const[k,j]=c.dataset.total.split('/');c.textContent=isBad(d[k])?'—':fmt(sum(d[k],+j))})
+  document.querySelectorAll('[data-export]').forEach(b=>b.disabled=isBad(d[b.dataset.export]))
+}
+function draw(){
+  const days=Object.keys(state.days).sort().reverse()
+  if(!days.includes(state.day))state.day=days[0]
+  $('day').replaceChildren(...days.map(d=>el('option',{value:d},d)))
+  $('day').value=state.day
+  $('badge').textContent=state.sample?'가상 예시 자료':`저장된 자료 ${days.length}일`
+  $('clear').hidden=state.sample
+  $('tables').replaceChildren(...Object.entries(KINDS).map(([k,spec])=>{
+    const rows=state.days[state.day][k],card=el('section',{className:'card'}),top=el('div',{className:'row'},el('h2',{},spec.title))
+    card.append(top)
+    if(!rows){card.append(el('p',{className:'muted'},'이 날짜의 자료가 없습니다. 파일을 불러와 주세요.'));return card}
+    const button=el('button',{type:'button',onclick:()=>exportCsv(k)},'수정본 CSV 저장')
+    button.dataset.export=k
+    top.append(button)
+    const n=spec.text.length,body=el('tbody')
+    rows.forEach((r,i)=>{
+      body.append(el('tr',{},...r.map((v,j)=>{
+        const input=el('input',{type:j<n?'text':'number',step:'any',value:v??'',className:(j<n?'':'num')+(v===null||String(v).trim()===''?' wrong':'')})
+        input.setAttribute('aria-label',`${spec.title} ${i+1}행 ${heads(k)[j]}`)
+        input.oninput=()=>{
+          r[j]=j<n?input.value:Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null
+          state.sample=false
+          input.classList.toggle('wrong',r[j]===null||String(r[j]).trim()==='')
+          $('badge').textContent=`저장된 자료 ${Object.keys(state.days).length}일`;$('clear').hidden=false
+          refresh()
+        }
+        input.onchange=()=>{if(!save())notice('저장하지 못했습니다',['브라우저 저장소를 확인하고, 수정본을 CSV로 저장해 주세요.'])}
+        return el('td',{},input)
+      })))
+    })
+    const foot=el('tr',{},el('th',{colSpan:n},'합계'),...spec.nums.map((_,j)=>{const c=el('td',{className:'num'});c.dataset.total=k+'/'+(j+n);return c}))
+    card.append(el('div',{className:'scroll'},el('table',{},el('thead',{},el('tr',{},...heads(k).map((h,j)=>el('th',{scope:'col',className:j<n?'':'num'},h)))),body,el('tfoot',{},foot))))
+    return card
+  }))
+  refresh()
+}
+function csvText(k){
+  const rows=[['일자',...heads(k)],...state.days[state.day][k].map(r=>[state.day,...r])]
+  return'\ufeff'+rows.map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":'')+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')
+}
+function exportCsv(k){
+  const a=el('a',{href:URL.createObjectURL(new Blob([csvText(k)],{type:'text/csv;charset=utf-8'})),download:`수정본_${KINDS[k].file}${state.day.replaceAll('-','')}.csv`})
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function ask(title,parts,action,run,danger){
+  const close=el('button',{type:'button',onclick:()=>$('dialog').close()},action?'취소':'닫기'),tools=el('div',{className:'tools'},close)
+  if(action)tools.append(el('button',{type:'button',className:danger?'bad':'primary',onclick:()=>{$('dialog').close();run()}},action))
+  $('dialog').replaceChildren(el('div',{},el('h2',{id:'dialog-title'},title),...parts),tools)
+  if(!$('dialog').open)$('dialog').showModal()
+  close.focus()
+}
+const list=items=>el('ul',{},...items.slice(0,10).map(t=>el('li',{},t)),...(items.length>10?[el('li',{},`외 ${items.length-10}건`)]:[]))
+const notice=(title,items)=>ask(title,[list(items)])
+
+async function importFiles(files){
+  if(!files.length)return
+  const errors=[],warnings=[],found=new Map()
+  for(const f of files){
+    try{
+      const r=await readFile(f)
+      errors.push(...r.errors.map(e=>`${f.name} ${e}`));warnings.push(...r.warnings.map(e=>`${f.name} ${e}`))
+      for(const[day,rows]of Object.entries(r.days)){
+        const key=day+'/'+r.kind
+        if(found.has(key))errors.push(`${f.name}: ${day} ${KINDS[r.kind].title} 자료가 다른 파일에도 있습니다.`)
+        else found.set(key,{day,kind:r.kind,rows})
+      }
+    }catch(e){errors.push(`${f.name}: ${e.message}`)}
+  }
+  if(errors.length)return ask('불러오지 못했습니다',[el('p',{className:'muted'},'기존 자료는 바뀌지 않았습니다.'),list(errors)])
+  const items=[...found.values()].sort((a,b)=>a.day.localeCompare(b.day))
+  const parts=[list(items.map(x=>`${x.day} ${KINDS[x.kind].title} ${x.rows.length}행${!state.sample&&state.days[x.day]?.[x.kind]?' — 저장된 자료를 바꿉니다':''}`))]
+  if(state.sample)parts.push(el('p',{className:'muted',style:'margin-top:10px'},'화면의 가상 예시는 지워집니다.'))
+  if(warnings.length)parts.push(el('p',{style:'margin-top:12px;font-weight:600'},'확인해 주세요'),list(warnings))
+  ask('이 자료를 불러올까요?',parts,'불러오기',()=>{
+    const next={sample:false,day:items.at(-1).day,days:state.sample?{}:structuredClone(state.days)}
+    for(const x of items)(next.days[x.day]??={mes:null,sap:null})[x.kind]=x.rows
+    if(!save(next))return notice('저장하지 못했습니다',['브라우저 저장소를 확인해 주세요. 기존 자료는 그대로입니다.'])
+    state=next;draw()
+  })
+}
+$('import').onclick=()=>$('files').click()
+$('files').onchange=()=>{const files=[...$('files').files];$('files').value='';importFiles(files)}
+$('day').onchange=()=>{state.day=$('day').value;draw();save()}
+$('clear').onclick=()=>ask('저장 자료를 지울까요?',[el('p',{className:'muted',style:'margin-top:6px'},`이 브라우저에 저장된 ${Object.keys(state.days).length}일치 자료와 수정 내용이 지워지고 가상 예시로 돌아갑니다. 되돌릴 수 없습니다. 원본 파일은 그대로입니다.`)],'지우기',()=>{
+  try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch{}
+  state=example();draw()
+},true)
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drop')})
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')})
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drop');importFiles([...e.dataTransfer.files])})
+draw()
 </script>
-</body></html>
+</body>
+</html>
