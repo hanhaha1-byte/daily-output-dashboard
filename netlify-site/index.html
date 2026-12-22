@@ -1,37 +1,127 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 실적 편집</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 실적 대시보드</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf3f6;color:#163552;font:15px/1.6 system-ui}#daily-edit{max-width:940px;margin:4vw auto;background:white;padding:clamp(16px,4vw,44px);border-radius:18px}h2,h3{margin:0}.viz-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}hr{border:0;border-top:1px solid #dae6ea;margin:24px 0}.text-muted{color:#53677b;margin-bottom:20px}input,button,select{font:inherit;border:1px solid #bfd1db;padding:9px;border-radius:7px;background:white;color:inherit}select{margin-left:12px}button{cursor:pointer;background:#116d71;color:white;border:0;padding-inline:18px}button:disabled{opacity:.5}input{width:100%;min-width:72px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:6px;text-align:left;white-space:nowrap}th{font-size:14px}tfoot,thead{background:#eff6f8}tfoot{font-weight:bold}.text-end{text-align:right}.table-responsive{overflow:auto}.text-destructive{color:#a12d24}[data-change]{margin-top:10px}
-</style><body><div id="daily-edit">
-<h2>일일 실적 편집</h2>
+.dashboard-title{margin:0;font-size:clamp(22px,4vw,30px);line-height:1.25}
+.viz-controls{margin-bottom:16px}
+.comparison{padding:clamp(12px,3vw,22px);background:#eff6f8;border-radius:12px}
+.comparison h2{font-size:18px}
+.comparison p{margin:2px 0 12px;color:#53677b}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.metric{margin:0;padding:12px;background:white;border:1px solid #dae6ea;border-radius:9px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric h3{font-size:14px}
+.metric dl,.metric dd{margin:0}
+.metric dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:4px}
+.metric dt{color:#53677b;font-size:13px}
+.metric [data-current]{font-size:clamp(16px,2.5vw,24px);font-weight:750;text-align:right}
+.metric [data-delta]{font-weight:650;color:#53677b}
+.metric [data-tone="better"]{color:#11615b}
+.metric [data-tone="worse"]{color:#a12d24}
+.detail-title{font-size:17px}
+@media(max-width:600px){.metrics{grid-template-columns:1fr}.metric dl{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.metric dl>div{display:block}.metric [data-current]{text-align:left}.metric dl>div:last-child{grid-column:1/-1}}
+</style><body><main id="daily-edit">
+<h1 class="dashboard-title">일일 실적 대시보드</h1>
 <div class="text-small text-muted">가상 데이터 · 이 브라우저에만 자동 저장 · 원본과 별도 관리</div>
-<div class="viz-controls"><label class="form-label">기준일<select class="form-select"><option value="21">2026-12-21</option><option value="20">2026-12-20</option></select></label></div>
+<div class="viz-controls"><label class="form-label">기준일<select class="form-select" id="report-date"></select></label></div>
+<section class="comparison" aria-labelledby="comparison-title" aria-live="polite">
+  <h2 id="comparison-title">전일 대비</h2>
+  <p data-period></p>
+  <div class="metrics" data-metrics></div>
+</section>
+<div role="alert" class="text-destructive"></div>
 <div data-tables></div>
 <hr>
-<h3>전일 대비 ±10% 이상 · 12월 21일</h3>
+<h2 class="detail-title">품목별 전일 대비 ±10% 이상</h2>
 <div aria-live="polite" class="tabular-nums" data-change></div>
-<div role="alert" class="text-destructive"></div>
-</div>
+</main>
 <script>
 (()=>{
-const root=document.getElementById('daily-edit'),q=s=>root.querySelector(s),day=q('select'),box=q('[data-tables]')
-const initial={21:[[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',450,18000]]],20:[[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',500,20000]]]}
+const root=document.getElementById('daily-edit'),q=s=>root.querySelector(s),day=q('#report-date'),box=q('[data-tables]')
+const initial={'2026-12-21':[[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',450,18000]]],'2026-12-20':[[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',500,20000]]]}
 const heads=[['라인','품목코드','계획','실적','불량'],['품목코드','출고','매출(천원)']]
+const dates = Object.keys(initial).sort().reverse()
+for (const date of dates) day.add(new Option(date, date))
 let data=structuredClone(initial)
-function update(){
-const invalid=Object.values(data).flat(2).some(row=>row.some(x=>x===null||String(x).trim()===''))
-q('[role=alert]').textContent=invalid?'빈칸과 숫자 형식을 확인하세요.':''
-root.querySelectorAll('button').forEach(b=>b.disabled=invalid)
-root.querySelectorAll('tfoot td').forEach(c=>{const {t,j}=c.dataset;c.textContent=invalid?'—':data[day.value][t].reduce((a,r)=>a+r[j],0).toLocaleString('ko-KR')})
+
+const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
+const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+const previousDay = date => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10)
+const valid = rows => Boolean(rows?.length) && rows.every(row => row.every(x => x !== null && String(x).trim() !== ''))
+const sumColumn = (rows, j) => rows.reduce((total, row) => total + row[j], 0)
+
+const metrics = [
+  { title: '생산 실적', unit: '개', read: tables => valid(tables?.[0]) ? sumColumn(tables[0], 3) : null },
+  { title: '불량률', unit: '%', read(tables) {
+    const rows = tables?.[0]
+    const production = valid(rows) ? sumColumn(rows, 3) : 0
+    return production > 0 ? sumColumn(rows, 4) / production * 100 : null
+  } },
+  { title: '매출', unit: '천원', read: tables => valid(tables?.[1]) ? sumColumn(tables[1], 2) : null },
+]
+
+for (const { title } of metrics) {
+  const card = document.createElement('section')
+  card.className = 'metric'
+  card.innerHTML = '<h3></h3><dl><div><dt>기준일</dt><dd data-current></dd></div><div><dt>전일</dt><dd data-prior></dd></div><div><dt>변화</dt><dd data-delta></dd></div></dl>'
+  card.querySelector('h3').textContent = title
+  q('[data-metrics]').append(card)
+}
+
+function updateMetrics(date, priorDate) {
+  q('[data-period]').textContent = `기준일 ${date} · 전일 ${priorDate}`
+  q('[data-metrics]').querySelectorAll('.metric').forEach((card, i) => {
+    const { unit, read } = metrics[i]
+    const current = read(data[date])
+    const prior = read(data[priorDate])
+    const format = value => value === null ? '—' : number.format(value) + (unit === '%' ? unit : ' ' + unit)
+    card.querySelector('[data-current]').textContent = format(current)
+    card.querySelector('[data-prior]').textContent = format(prior)
+
+    const delta = card.querySelector('[data-delta]')
+    delta.removeAttribute('data-tone')
+    if (current === null || prior === null) {
+      delta.textContent = !data[priorDate] ? '전일 데이터 없음' : '비교 불가'
+      return
+    }
+
+    const change = current - prior
+    if (unit === '%') {
+      delta.textContent = signed.format(change) + '%p'
+    } else {
+      const rate = prior === 0 ? '증감률 계산 불가' : signed.format(change / Math.abs(prior) * 100) + '%'
+      delta.textContent = `${signed.format(change)} ${unit} (${rate})`
+    }
+    if (signed.format(change) !== '0') {
+      const better = unit === '%' ? change < 0 : change > 0
+      delta.dataset.tone = better ? 'better' : 'worse'
+    }
+  })
+}
+
+function update() {
+const date = day.value, prior = previousDay(date)
+const invalid = data[date].map(rows => !valid(rows))
+q('[role=alert]').textContent=invalid.includes(true)?'빈칸과 숫자 형식을 확인하세요.':''
+box.querySelectorAll('button').forEach((b,t)=>b.disabled=invalid[t])
+box.querySelectorAll('tfoot td').forEach(c=>{const {t,j}=c.dataset;c.textContent=invalid[t]?'—':sumColumn(data[date][t],j).toLocaleString('ko-KR')})
+updateMetrics(date, prior)
+if (!data[prior]) {
+  q('[data-change]').textContent = '전일 데이터 없음'
+  return
+}
 const changes=[]
-if(!invalid)for(const [t,j,label] of [[0,3,'생산'],[1,1,'출고'],[1,2,'매출']]){
+for(const [t,j,label] of [[0,3,'생산'],[1,1,'출고'],[1,2,'매출']]){
+if (invalid[t] || !valid(data[prior][t])) {
+  changes.push(label + ' 비교 불가')
+  continue
+}
 const sum=d=>{const m=new Map();for(const r of data[d][t]){const k=r[1-t].trim().toUpperCase();m.set(k,(m.get(k)||0)+r[j])}return m}
-const a=sum(20),b=sum(21)
+const a=sum(prior),b=sum(date)
 for(const k of new Set([...a.keys(),...b.keys()])){
 if(!a.get(k)||!b.has(k)){changes.push(k+' '+label+' 비교 불가');continue}
 const rate=(b.get(k)-a.get(k))*100/Math.abs(a.get(k))
 if(Math.abs(rate)>=10)changes.push(k+' '+label+' '+(rate>0?'+':'')+rate.toFixed(1)+'%')
 }}
-q('[data-change]').textContent=invalid?'—':changes.join(' · ')||'해당 없음'
+q('[data-change]').textContent=changes.join(' · ')||'해당 없음'
 }
 function save(){try{localStorage.setItem('daily-v1',JSON.stringify({modelContent:{dailyRows:data},privateContent:{day:day.value}}))}catch{alert('브라우저 저장 실패. CSV로 저장해 주세요.')}}
 function draw(){
@@ -53,21 +143,30 @@ input.onchange=save
 cell.append(input)
 })})
 part.querySelector('button').onclick=()=>{
-const csv=[['일자',...heads[t]],...rows.map(r=>['2026-12-'+day.value,...r])].map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":"")+String(x).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10))
+const csv=[['일자',...heads[t]],...rows.map(r=>[day.value,...r])].map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":"")+String(x).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10))
 const a=document.createElement('a')
 a.href=URL.createObjectURL(new Blob([String.fromCharCode(65279),csv],{type:'text/csv;charset=utf-8'}))
-a.download='수정본_'+(t?'sap_sales_':'mes_prod_')+'202612'+day.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+a.download='수정본_'+(t?'sap_sales_':'mes_prod_')+day.value.replaceAll('-','')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 })
 update()
 }
 function restore(state){
-const d=state?.modelContent?.dailyRows
-if(d&&[20,21].every(k=>Array.isArray(d[k])&&d[k].length===2&&d[k].every((rows,t)=>Array.isArray(rows)&&rows.length===3-t&&rows.every(r=>Array.isArray(r)&&r.length===heads[t].length&&r.every((v,j)=>j<2-t?typeof v==='string':v===null||Number.isFinite(v)))))){
-if(JSON.stringify(data)===JSON.stringify(d)&&day.value===state.privateContent?.day&&box.children.length)return
-data=structuredClone(d);day.value=state.privateContent?.day==='20'?'20':'21'
-}
-draw()
+  const saved = state?.modelContent?.dailyRows
+  const savedDay = state?.privateContent?.day
+  // 기존 daily-v1의 '20', '21' 키도 복원한다.
+  const legacy = { '2026-12-20': '20', '2026-12-21': '21' }
+  for (const date of dates) {
+    const tables = saved?.[date] ?? saved?.[legacy[date]]
+    if (!Array.isArray(tables) || tables.length !== heads.length) continue
+    if (tables.every((rows, t) => Array.isArray(rows) && rows.length === initial[date][t].length &&
+        rows.every(r => Array.isArray(r) && r.length === heads[t].length &&
+          r.every((v, j) => j < 2 - t ? typeof v === 'string' : v === null || Number.isFinite(v))))) {
+      data[date] = tables
+    }
+  }
+  day.value = dates.find(date => date === savedDay || legacy[date] === savedDay) ?? dates[0]
+  draw()
 }
 day.onchange=()=>{draw();save()}
 try{restore(JSON.parse(localStorage.getItem('daily-v1')))}catch{draw()}
