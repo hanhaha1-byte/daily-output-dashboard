@@ -14,4 +14,11 @@
 !/input/mes_prod_20261221.csv
 !/input/sap_sales_20261220.csv
 !/input/sap_sales_20261221.csv
+!/netlify-site/editor.html
+!/netlify-site/exceljs.min.js
+!/netlify-site/LICENSE
+!/netlify-site/app.js
+!/test.cjs
+!/build.cjs
+!/HJH.html
 !/index.html
